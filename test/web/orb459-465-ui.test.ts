@@ -92,7 +92,10 @@ test("ORB-459: 고른 담당만 저장하고 다시 읽어요. 보는 계정은 
   assert.match(box(newAgent.id), /이슈에 저장된 담당이 없어요/);
   work = assigned;
   person = viewer;
-  assert.match(box(newAgent.id), /<button[^>]*disabled=""[^>]*>담당만 바꾸기<\/button>[\s\S]*보기만 할 수 있는 계정이에요/);
+  // ORB-537-10: 보기 전용 이유는 이슈 머리 한 줄(id work-viewer-why, orb536-537-work R20 이 그 줄을 본다)에만 있고, 꺼진 버튼은 그 줄을 가리킨다
+  const viewerBox = box(newAgent.id);
+  assert.match(viewerBox, /<button[^>]*disabled=""[^>]*aria-describedby="work-viewer-why"[^>]*>담당만 바꾸기<\/button>/);
+  assert.doesNotMatch(viewerBox, /보기만 할 수 있는 계정이에요/);
   person = approver;
   const pending = box(newAgent.id);
   assert.match(pending, /지금 담당은 old-agent예요/);

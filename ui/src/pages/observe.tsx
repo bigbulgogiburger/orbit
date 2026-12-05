@@ -729,7 +729,11 @@ function AssigneeLine({ workId, sources }: { workId: string; sources: Source[] }
 }
 
 /** viewerWhyId: 이슈 상세가 머리에 그린 보기 전용 이유 한 줄의 id(ORB-537-10) - 보기 전용이면 이 칸은 이유를 다시 쓰지 않고 그 줄을 가리킨다. */
-export function ObservationNote({ workId, projectId, viewerWhyId }: { workId: string; projectId: string; viewerWhyId?: string }) {
+export function ObservationNote({ workId, projectId, viewerWhyId }: {
+  workId: string;
+  projectId: string;
+  viewerWhyId?: string;
+}) {
   const q = useApi<WorkObservation>(`/api/observe/work/${enc(workId)}`);
   // 진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve 와 같은 판정, ORB-299 H-19) - 이유는 한 번만
   const actWhy = usePermit().why("decide", projectId);

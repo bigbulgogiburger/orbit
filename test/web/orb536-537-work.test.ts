@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import { activityRender } from "../helpers/activity-render.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
@@ -129,6 +130,9 @@ test("R20- 이슈 상세(모니터링 이슈 · 할 일): viewer 이유는 머�
   const once = whysOf(all, WHY_VIEWER);
   assert.equal(once.length, 1, `보기 전용 이유가 ${once.length}번 보여요`);
   assert.equal(once[0]!.props.id, VIEWER_ID, "머리 이유 줄에 가리킬 id 가 없어요");
+  // 그 줄은 화면 머리(PageHeader meta) 안에 있다 - 아래 '진짜로 그린 머리' 시험이 meta 와 id 가 HTML 에 실리는지 본다(Codex 델타 6)
+  const header = all.find((n) => n.type === "PageHeader");
+  assert.ok(header && deep(header.props.meta).includes(once[0]!), "보기 전용 이유가 화면 머리 meta 밖에 있어요");
   assert.equal(reasonButtons(all, WHY_VIEWER).length, 0, "버튼 아래 이유 줄로 같은 말을 또 그려요");
   // 권한 때문에 꺼진 실행 버튼(상태 줄 위임 · 상태 바꾸기 · 저장 · 하위 이슈 더하기)은 모두 그 줄을 가리킨다
   const off = all.filter((n) => n.type === "ActionButton" && n.props.disabled === true);
@@ -208,4 +212,22 @@ test("R20- 모델 화면: viewer 면 머리 이유 한 줄(brain-add-why)만 - �
     assert.equal(b.props.disabledReason, permissions.WHY_UNKNOWN, "viewer 가 아닌데 줄 이유를 지웠어요");
     assert.equal(b.props["aria-describedby"], undefined);
   }
+});
+
+// Codex 델타 6: 위 시험들은 PageHeader · Why 를 이름 노드로 그려, 머리가 meta 를 실제로 그리는지 · Why 가 id 를 HTML 에 싣는지는 묶지 못한다.
+// 이슈 상세 머리와 같은 짜임(PageHeader meta 안의 Why id=work-viewer-why)을 진짜 공용 부품으로 그려 꺼진 버튼이 가리킬 요소가 HTML 에 있는지 본다.
+test("R20- 진짜로 그린 머리: PageHeader meta 의 Why 가 id 와 이유 문장을 HTML 에 싣는다", () => {
+  const render = activityRender(Date.parse("2026-12-04T00:00:00Z"), {
+    source: `import { PageHeader, Why } from "@/components/common";
+export function Head({ why, id }: { why: string; id: string }) {
+  return <PageHeader title="이슈" meta={<><span>P1</span><Why id={id} why={why} className="basis-full" /></>} />;
+}`,
+  });
+  const html = render("Head", { why: WHY_VIEWER, id: VIEWER_ID });
+  // id 는 속성 이름 자체로(앞이 빈칸 - data-id 같은 다른 속성에 걸리지 않게), 문장은 HTML 로 바뀐 모양으로 센다(Codex 델타 7)
+  const line = html.match(new RegExp(`<p(?:\\s[^>]*)?\\sid="${VIEWER_ID}"[^>]*>([^<]*)</p>`));
+  assert.ok(line, `머리 HTML 에 id=${VIEWER_ID} 요소가 없어요`);
+  const shown = WHY_VIEWER.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  assert.equal(line[1], shown);
+  assert.equal(html.split(shown).length - 1, 1, "머리에 보기 전용 이유가 한 번이 아니에요");
 });
