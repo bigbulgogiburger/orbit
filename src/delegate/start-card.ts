@@ -1,7 +1,8 @@
 // 위임 착수 카드(delegate-start)·대기열·하트비트 일꾼 - 집기(autoPickup)와 착수를 나눈다(spec §5.3, D-024).
 //  · 일꾼(registerWorker "delegate"): 하트비트가 집은 일감을 받는다. 에이전트 autoStart 가 켜졌고 일감 출처가 허용되면(사람이 Orbit 에서 만든
 //    local 일감, 만든 사람이 approver·owner) 바로 시작(trigger auto - 무인 실행 조건·예산·ESTOP 입장 검사 그대로). 아니면 착수 카드만 낸다.
-//  · 착수 카드: 대상 스냅샷 {agentId, workItemId, workVersion, baseCommit, brain, brainFingerprint, repoRoot} 에 묶인다. 그 사이 하나라도 바뀌면 낡음.
+//  · 착수 카드: 대상 스냅샷 {agentId, workItemId, workVersion, baseCommit, baseRef, brain, brainFingerprint, repoRoot} 에 묶인다. 그 사이 하나라도 바뀌면 낡음.
+//    기본 브랜치 이름(baseRef)은 같은 커밋을 가리키는 다른 브랜치로 바꿔도 낡음이다(#545). 칸이 없는 옛 카드는 이름을 보지 않는다.
 //    단 모니터링 재읽기가 횟수 · 마지막 시각만 바꿔 오른 판은 낡음이 아니다(#529) - 판 차이 = 서버만 쓰는 칸(recountRev) 차이일 때만.
 //    적용(apply)은 실행하지 않고 대기열에 한 줄만 넣는다. 틱 작업이 적용된 줄을 집어 trigger human 으로 시작한다 - 한 줄은 한 번만.
 //  · 접수만 된 카드로는 시작하지 않는다(효력은 적용된 답만).
@@ -25,7 +26,7 @@ import { type RepoChoice, SANDBOX_NOTE, agentFor, baseOf, beginDelegate, brainFi
 
 export const DELEGATE_START = "delegate-start";
 
-export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; brain: string; brainFingerprint: string; repoRoot: string; recountRev?: number };
+export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; baseRef?: string; brain: string; brainFingerprint: string; repoRoot: string; recountRev?: number };
 
 // 선택지 글은 착수 카드 확인값의 입력이다 - 바꾸면 사람이 이미 거절한 카드를 다시 조른다(proposeDelegateStart). 화면 글은 card-text 표가 바꿔 보인다(ORB-432).
 export const START_OPTIONS: readonly ApprovalOption[] = [
@@ -65,7 +66,7 @@ export function snapshotFor(app: App, workItemId: string, agentId?: string | nul
   // 판과 같은 줄에서 읽은 칸(#529) - 새 카드만 싣는다. 판이 그 사이 달라졌으면 카드를 내지 않는다.
   const rc = recountOf(app, work.id);
   if (rc === null || rc.version !== work.version) throw new OrbitError("CONFLICT", "이슈를 읽는 사이 이슈가 바뀌었어요 - 다시 시도해 주세요");
-  const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root, recountRev: rc.recountRev };
+  const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), baseRef: repo.branch, brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root, recountRev: rc.recountRev };
   return { snap, work, agent, repo };
 }
 
@@ -95,7 +96,7 @@ export function diagnosisCheckoutId(app: App, work: WorkItem): string | null {
 
 /**
  * 카드 스냅샷이 지금과 같은가. 다르면 이유(낡음). checkBase 면 기본 브랜치 커밋도 본다(적용 직전).
- * 틱에서 시작할 때는 base 를 보지 않는다 - 스냅샷의 baseCommit 그대로 시작한다.
+ * 틱에서 시작할 때는 base 커밋을 보지 않는다 - 스냅샷의 baseCommit 그대로 시작한다. 기본 브랜치 이름은 늘 본다(#545, git 을 부르지 않는다).
  */
 export function startStaleReason(app: App, payload: Record<string, unknown>, o: { checkBase: boolean }): string | null {
   if (!isSnap(payload)) return "카드에 착수 스냅샷이 없어요";
@@ -130,6 +131,7 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
   } catch (e) {
     return `저장소를 정할 수 없어요: ${(e as Error).message}`;
   }
+  if (typeof p.baseRef === "string" && p.baseRef !== repo.branch) return "카드를 낸 뒤 프로젝트 기본 브랜치가 바뀌었어요"; // GUARD:orb545-ref
   if (o.checkBase) {
     try {
       if (baseOf(repo) !== p.baseCommit) return "카드를 낸 뒤 프로젝트 기본 브랜치가 움직였어요";
@@ -230,16 +232,19 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   const input = { kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: [...START_OPTIONS], recommend, payload, createdBy: o.actor };
   // 그 카드의 판 · 칸으로 되돌린 지금 카드가 그 카드와 같은가(#529). 확인값은 저장 때처럼 제목 · 본문을 다듬어 잰다(잘린 제목 끝 공백).
   // 판이 다르면 횟수만 오른 차이일 때만, 칸이 없는 옛 카드는 같은 판일 때만 견준다(칸을 뺀 옛 payload 로).
+  // 기본 브랜치 이름 칸(baseRef, #545)이 없는 옛 카드는 그 칸을 빼고 견준다 - 이름은 본문에도 있어 확인값이 바뀐 이름을 잡는다.
   const sameAs = (card: Approval): boolean => {
     const p = card.payload;
     if (typeof p.workVersion !== "number") return false;
+    const { baseRef: _baseRef, ...noRef } = snap;
+    const cur: Record<string, unknown> = typeof p.baseRef === "string" ? snap : noRef;
     let then: Record<string, unknown>;
     if (typeof p.recountRev === "number") {
       if (p.workVersion !== snap.workVersion && !onlyRecounts(app, { workItemId: snap.workItemId, workVersion: p.workVersion, recountRev: p.recountRev })) return false;
-      then = { ...snap, workVersion: p.workVersion, recountRev: p.recountRev };
+      then = { ...cur, workVersion: p.workVersion, recountRev: p.recountRev };
     } else {
       if (p.workVersion !== snap.workVersion) return false;
-      const { recountRev: _recountRev, ...old } = snap;
+      const { recountRev: _recountRev, ...old } = cur;
       then = old;
     }
     const thenBody = text([issueLine.replace(/ · \d+번째 판\)$/, ` · ${p.workVersion}번째 판)`), ...bodyLines].join("\n"), "카드 본문", { max: 8000, multiline: true });

@@ -52,7 +52,7 @@ test("D6 제목 원문 · viewHash 는 이번 변경 전 공식 그대로예요 
   assert.equal(raw.view_hash, before);
   assert.equal(a.viewHash, before);
   // payload 는 스냅샷 칸만(표시 값이 효과 입력에 섞이지 않는다)
-  assert.deepEqual(Object.keys(JSON.parse(raw.payload)).sort(), ["agentId", "baseCommit", "brain", "brainFingerprint", "recountRev", "repoRoot", "workItemId", "workVersion"]);
+  assert.deepEqual(Object.keys(JSON.parse(raw.payload)).sort(), ["agentId", "baseCommit", "baseRef", "brain", "brainFingerprint", "recountRev", "repoRoot", "workItemId", "workVersion"]);
 });
 
 test("D6 display 없이 이미 열린 같은 카드(옛 카드)는 다시 발급해도 같은 카드 · 밀려나지 않음 · display null", () => {
