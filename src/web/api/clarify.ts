@@ -12,6 +12,8 @@ import { SANDBOX_NOTE, beginDelegate } from "../../delegate/index.ts";
 import { getAgent } from "../../org/agents.ts";
 import { type Person, canApprove, canManageProject, getProject } from "../../org/projects.ts";
 import { createWork, getWork, updateWork } from "../../org/work.ts";
+import { holdPickupWhileStarting, releasePickupHold } from "../../heartbeat/pickup-scope.ts";
+import { ensureHeartbeat } from "../../heartbeat/store.ts";
 import { clarifyDraft, clarifyTurn, closeClarify, getSession, markSaved, startClarify, startWorkClarify, viewOf } from "../../clarify/engine.ts";
 import { humanText } from "../../clarify/format.ts";
 import { type Session, claim, linkWork, listSessions, release } from "../../clarify/store.ts";
@@ -133,30 +135,56 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
   // 사람 글이라도 비밀은 가린다(대화 글과 같은 규칙) - 일감 본문에 원문 비밀이 남지 않게.
   const title = humanText(body.title, app, 200);
   const text = body.body === undefined || body.body === null || body.body === "" ? "" : humanText(body.body, app, 20_000);
+  ensureHeartbeat(app); // 표지 표를 덩어리 밖에서, 대화를 점유하기 전에 먼저 만든다(실패해도 대화가 점유된 채 남지 않게)
   const owner = claim(app, s.id, "commit", ["drafted"]);
   if (owner === null) throw new OrbitError("CONFLICT", "이 대화는 이미 맡겼거나 지금 다른 요청을 처리 중이에요");
-  let workId: string;
+  // 덩어리가 이슈를 만들고 '위임 시작 중' 표지를 달면, 그 뒤 무엇이 실패해도 바깥 finally 가 표지를 푼다(#546 리뷰).
+  let workId: string | null = null;
+  let held: string | null = null; // 덩어리 안에서 표지를 단 이슈 - 덩어리가 되돌려져도(COMMIT 실패) 같은 프로세스 표지를 풀게
   try {
-    // 일감 만들기와 대화 잇기는 한 덩어리 - 잇지 못하면 일감도 남지 않는다(두 번 만들어지는 틈이 없다).
-    workId = tx(app.db, () => {
-      const w = createWork(app, { projectId: s.projectId!, title, body: text, kind: body.kind, priority: body.priority, assigneeAgentId: s.agentId, source: "local" }, actor);
-      if (!linkWork(app, s.id, owner, w.id)) throw new OrbitError("CONFLICT", "대화를 이슈에 연결하지 못했어요");
-      audit(app, actor, "clarify.commit", s.id, { purpose: "work", workItemId: w.id, agentId: s.agentId });
-      exportNewWork(app, w.id, "chat"); // ORB-236 스위치를 켠 트래커에도
-      return w.id;
-    });
+    try {
+      // 일감 만들기와 대화 잇기는 한 덩어리 - 잇지 못하면 일감도 남지 않는다(두 번 만들어지는 틈이 없다).
+      workId = tx(app.db, () => {
+        const w = createWork(app, { projectId: s.projectId!, title, body: text, kind: body.kind, priority: body.priority, assigneeAgentId: s.agentId, source: "local" }, actor);
+        if (!linkWork(app, s.id, owner, w.id)) throw new OrbitError("CONFLICT", "대화를 이슈에 연결하지 못했어요");
+        audit(app, actor, "clarify.commit", s.id, { purpose: "work", workItemId: w.id, agentId: s.agentId });
+        exportNewWork(app, w.id, "chat"); // ORB-236 스위치를 켠 트래커에도
+        // 덩어리가 끝나 이슈가 보이는 순간부터 위임 시작이 끝날 때까지 담당이 집지 않게(#546) - 집으면 시작 카드 · 알림을 냈다가 곧 만료한다.
+        // 덩어리의 마지막 일이라 그 뒤에 되돌려질 일이 없다(같은 프로세스 표지가 없는 이슈에 남지 않게).
+        held = w.id;
+        holdPickupWhileStarting(app, w.id);
+        return w.id;
+      });
+    } finally {
+      release(app, s.id, owner);
+      app.bus.emit("clarify", { id: s.id, projectId: s.projectId });
+    }
+    const w = getWork(app, workId);
+    let delegate: { runId: string | null; status: string; hold: string | null; error?: { code: string; message: string } };
+    try {
+      const started = await beginDelegate(app, { workItemId: w.id, agentId: s.agentId, repoRoot: null, seenVersion: w.version, actor, trigger: "human", reason: "대화에서 사람이 위임", beforeStart: () => mustApprove(app, person, w.projectId) });
+      delegate = { runId: started.runId, status: started.status, hold: started.hold };
+    } catch (e) {
+      if (!(e instanceof OrbitError)) throw e;
+      delegate = { runId: null, status: "not-started", hold: e.message, error: { code: e.code, message: e.message } };
+    }
+    return { session: viewOf(app, getSession(app, s.id)), workItemId: w.id, delegate, note: SANDBOX_NOTE };
   } finally {
-    release(app, s.id, owner);
-    app.bus.emit("clarify", { id: s.id, projectId: s.projectId });
+    if (held !== null) {
+      // 시작 · 보류 · 거절 · 오류 어느 쪽이든 끝났다. 표지 지우기 · 화면 갱신 신호의 실패가 이미 정해진 위임 결과를 바꾸지 않는다 -
+      // 같은 프로세스 표지는 먼저 풀리고, DB 표지가 남으면 기한(10분)이 푼다.
+      try {
+        releasePickupHold(app, held);
+      } catch {
+        /* 기한이 푼다 */
+      }
+      if (workId !== null) {
+        try {
+          app.bus.emit("work", { id: workId, projectId: s.projectId }); // 열린 이슈 화면이 '시작하는 중'을 다시 읽게
+        } catch {
+          /* 다음 갱신 신호까지 화면이 늦을 뿐이다 */
+        }
+      }
+    }
   }
-  const w = getWork(app, workId);
-  let delegate: { runId: string | null; status: string; hold: string | null; error?: { code: string; message: string } };
-  try {
-    const started = await beginDelegate(app, { workItemId: w.id, agentId: s.agentId, repoRoot: null, seenVersion: w.version, actor, trigger: "human", reason: "대화에서 사람이 위임", beforeStart: () => mustApprove(app, person, w.projectId) });
-    delegate = { runId: started.runId, status: started.status, hold: started.hold };
-  } catch (e) {
-    if (!(e instanceof OrbitError)) throw e;
-    delegate = { runId: null, status: "not-started", hold: e.message, error: { code: e.code, message: e.message } };
-  }
-  return { session: viewOf(app, getSession(app, s.id)), workItemId: w.id, delegate, note: SANDBOX_NOTE };
 });

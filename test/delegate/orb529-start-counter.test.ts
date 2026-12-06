@@ -190,7 +190,10 @@ test("같은 커밋의 다른 기본 브랜치는 새 카드와 확인값으로 
     assert.match(changed.body, /기본 브랜치 orb529-same-commit 의 커밋/);
     assert.notEqual(changed.id, first.id);
     assert.notEqual(changed.viewHash, first.viewHash);
-    assert.equal(getApproval(w.app, first.id).status, "superseded");
+    // #545: 기본 브랜치 이름도 카드가 묶는 대상이라, 다시 제안하기 전 첫 읽기에서 낡음으로 만료돼요(옛 답 · 옛 카드로 시작하지 않는 것은 같다).
+    const old = getApproval(w.app, first.id);
+    assert.equal(old.status, "expired");
+    assert.match(String(old.expiredReason), /기본 브랜치가 바뀌었어요/);
     assert.equal(notices(w).length, 2);
   } finally {
     setRepoBranch(w.app, w.project.id, root, null, actor(w));
@@ -456,7 +459,9 @@ test("횟수가 오른 뒤 접수된 카드의 내용(기본 브랜치 이름)�
     assert.notEqual(next.id, card.id);
     assert.equal(next.status, "open");
     assert.match(next.body, new RegExp(`기본 브랜치 ${branch} 의 커밋`));
-    assert.equal(getApproval(w.app, card.id).status, "superseded");
+    const old = getApproval(w.app, card.id);
+    assert.equal(old.status, "expired", "#545: 기본 브랜치 이름이 바뀐 접수 카드는 낡음으로 만료돼요");
+    assert.match(String(old.expiredReason), /기본 브랜치가 바뀌었어요/);
     assert.throws(() => applyApproval(w.app, card.id, actor(w)));
     assert.deepEqual(queue(w), []);
   } finally {
@@ -497,7 +502,9 @@ test("판이 그대로여도 접수된 카드의 내용(기본 브랜치 이름)
     const next = cardFor(w);
     assert.notEqual(next.id, card.id);
     assert.equal(next.status, "open");
-    assert.equal(getApproval(w.app, card.id).status, "superseded");
+    const old = getApproval(w.app, card.id);
+    assert.equal(old.status, "expired", "#545: 기본 브랜치 이름이 바뀐 접수 카드는 낡음으로 만료돼요");
+    assert.match(String(old.expiredReason), /기본 브랜치가 바뀌었어요/);
     assert.throws(() => applyApproval(w.app, card.id, actor(w)));
     assert.deepEqual(queue(w), []);
   } finally {

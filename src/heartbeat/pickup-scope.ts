@@ -9,7 +9,7 @@ import { josa } from "../core/josa.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { type ProjectRepo, getProject } from "../org/projects.ts";
 import { type WorkItem, listWork, waitingOn } from "../org/work.ts";
-import { ensureHeartbeat, stateKeyOf } from "./store.ts";
+import { deleteMeta, ensureHeartbeat, getMeta, setMeta, stateKeyOf } from "./store.ts";
 
 function agentOrNull(app: App, id: string): Agent | null {
   try {
@@ -17,6 +17,35 @@ function agentOrNull(app: App, id: string): Agent | null {
   } catch {
     return null;
   }
+}
+
+/** 대화 위임이 만든 이슈를 위임 시작이 끝날 때까지 자동 집기에서 빼는 기한(#546). 표지를 지우기 전에 프로세스가 죽으면 이 기한이 풀어 준다. */
+export const PICKUP_STARTING_MS = 10 * 60_000;
+/** 이 프로세스에서 지금 위임을 시작하는 이슈 - 요청이 살아 있는 동안은 기한이 지나도 표지를 지킨다(Codex 리뷰). 다른 프로세스는 DB 표지와 기한만 본다. */
+const STARTING_HERE = new Set<string>();
+const PICKUP_STARTING = "대화에서 위임을 시작하는 중이에요";
+const startingKey = (workItemId: string): string => `pickup-starting:${workItemId}`;
+
+/**
+ * 대화 「위임」이 만든 이슈에 '위임 시작 중' 표지를 단다(#546) - 이슈를 만드는 덩어리 안에서 불러, 이슈가 보이는 순간부터 담당이 집어
+ * 시작 카드 · 알림을 내지 않게 한다. 덩어리 밖에서 ensureHeartbeat 를 먼저 불러 둔다(덩어리 안에서 표를 만들지 않게).
+ */
+export function holdPickupWhileStarting(app: App, workItemId: string): void {
+  STARTING_HERE.add(workItemId);
+  setMeta(app, startingKey(workItemId), { until: new Date(app.now().getTime() + PICKUP_STARTING_MS).toISOString() });
+}
+
+/** 위임 시작이 끝나면(시작 · 보류 · 거절 모두) 표지를 지운다 - 그 뒤는 보통 이슈처럼 집기 대상이다. */
+export function releasePickupHold(app: App, workItemId: string): void {
+  STARTING_HERE.delete(workItemId);
+  deleteMeta(app, startingKey(workItemId));
+}
+
+/** 위임 시작 중인가 - 이 프로세스가 시작하는 중이거나, DB 표지가 기한 안에 있다. */
+function startingNow(app: App, workItemId: string): boolean {
+  if (STARTING_HERE.has(workItemId)) return true;
+  const v = getMeta<{ until?: unknown }>(app, startingKey(workItemId));
+  return typeof v?.until === "string" && Date.parse(v.until) > app.now().getTime();
 }
 
 /** 이 리드가 스스로 집을 수 있는 담당인가 - 없음·리드 자신·리드 직속. */
@@ -179,6 +208,7 @@ export function nextPickup(app: App, projectId: string, lead: Agent, page = 200)
     const rows = listWork(app, { projectId, status: "todo", limit: page, offset });
     for (const w of rows) {
       if (w.checkoutRunId !== null || !pickupCovers(app, lead, w)) continue; // GUARD:orb300-direct-report
+      if (startingNow(app, w.id)) continue; // 대화 위임이 시작하는 중인 이슈(#546) GUARD:orb546-skip
       if (pickupBlocked(app, w, repos) !== null) continue; // 사람 중단·앞 이슈 기다림·저장소 미정이면 다음 후보를 본다
       const c = pickupCandidate(app, projectId, w);
       if (!pickupSpent(app, c)) return c; // GUARD:orb319-skip-spent
@@ -198,7 +228,7 @@ export function pickupAhead(app: App, projectId: string, lead: Agent, workId: st
   for (let offset = 0; ; offset += page) {
     const rows = listWork(app, { projectId, status: "todo", limit: page, offset });
     for (const w of rows) {
-      if (w.checkoutRunId !== null || !pickupCovers(app, lead, w) || pickupBlocked(app, w, repos) !== null) continue;
+      if (w.checkoutRunId !== null || !pickupCovers(app, lead, w) || pickupBlocked(app, w, repos) !== null || startingNow(app, w.id)) continue;
       if (w.id === workId) return ahead;
       if (!pickupSpent(app, pickupCandidate(app, projectId, w))) ahead++; // GUARD:orb329-pickup-ahead
     }
@@ -226,6 +256,7 @@ export type PickupStatus = { by: string | null; why: string | null; after?: { id
  */
 export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   if (w.status !== "todo" || w.checkoutRunId !== null) return null;
+  if (startingNow(app, w.id)) return { by: null, why: PICKUP_STARTING }; // #546
   const blocked = pickupBlocked(app, w, getProject(app, w.projectId).repos);
   if (blocked?.code === "stopped_by_person") return { by: null, why: blocked.why };
   const lead = leadOf(app, w.projectId);

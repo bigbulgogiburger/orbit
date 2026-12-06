@@ -124,7 +124,7 @@ test("#469 옛 데이터: 저장소 하나 + 칸 없는 이슈의 착수 카드 
   const p = proposeDelegateStart(w.app, { workItemId: w.work.id, actor: "test" });
   const name = getProject(w.app, w.project.id).repos[0]!.name;
   assert.ok(p.approval!.body.includes(`저장소: ${name} · 기본 브랜치 main 의 커밋 ${w.base.slice(0, 12)} 에서 시작`), p.approval!.body);
-  assert.deepEqual(Object.keys(p.approval!.payload).sort(), ["agentId", "baseCommit", "brain", "brainFingerprint", "recountRev", "repoRoot", "workItemId", "workVersion"]);
+  assert.deepEqual(Object.keys(p.approval!.payload).sort(), ["agentId", "baseCommit", "baseRef", "brain", "brainFingerprint", "recountRev", "repoRoot", "workItemId", "workVersion"]);
 });
 
 test("#473 지시문: 끝난 앞 이슈마다 '앞 이슈에서 바뀐 것' 블록 - 약속 메모·커밋 범위·바뀐 파일·요약, 울타리 안이라 메모가 닫지 못한다", async () => {
