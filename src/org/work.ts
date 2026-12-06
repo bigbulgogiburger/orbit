@@ -98,6 +98,16 @@ export function getWork(app: App, id: string): WorkItem {
   return toWork(r);
 }
 
+/**
+ * 이슈의 판과 "횟수만 바뀐 재읽기" 수(#529, 서버만 올리는 칸 - org 스키마 6단계)를 한 번에 읽는다.
+ * WorkItem · API 응답에는 넣지 않는다 - 착수 카드의 낡음 판정만 쓴다.
+ */
+export function recountOf(app: App, id: string): { version: number; recountRev: number } | null {
+  ensureOrg(app);
+  const r = one<{ version: number; recount_rev: number }>(app.db, "SELECT version, recount_rev FROM work_items WHERE id = ?", id);
+  return r === undefined ? null : { version: Number(r.version), recountRev: Number(r.recount_rev) };
+}
+
 /** Shield legacy issue text when presenting it or using it as model input. */
 export function maskWorkText(app: App, work: WorkItem): WorkItem {
   return workTextMasker(app)(work);

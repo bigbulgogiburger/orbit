@@ -95,8 +95,8 @@ test("#469 이행: 3단계까지만 있는 옛 DB 를 다시 열면 4단계가 �
     db1.exec(`DROP TABLE work_deps;
       ALTER TABLE work_items DROP COLUMN repo_root; ALTER TABLE work_items DROP COLUMN promise_note;
       ALTER TABLE project_repos DROP COLUMN base_branch; ALTER TABLE project_repos DROP COLUMN branch_missing;
-      ALTER TABLE project_repos DROP COLUMN agent_id;
-      DELETE FROM schema_steps WHERE module = 'org' AND step > 3;`); // 5단계 #476 칸도 걷는다
+      ALTER TABLE project_repos DROP COLUMN agent_id; ALTER TABLE work_items DROP COLUMN recount_rev;
+      DELETE FROM schema_steps WHERE module = 'org' AND step > 3;`); // 5단계 #476 · 6단계 #529 칸도 걷는다
     db1.close();
     const db2 = openDb(dir);
     try {
@@ -106,7 +106,7 @@ test("#469 이행: 3단계까지만 있는 옛 DB 를 다시 열면 4단계가 �
       const p = getProject(app2, P);
       assert.deepEqual(p.repos.map((r) => [r.rootCommit, r.baseBranch, r.branchMissing]), [[ROOT_A, null, false]]);
       assert.equal(repoBranch(p, p.repos[0]!), "main");
-      assert.deepEqual(all<{ step: number }>(db2, "SELECT step FROM schema_steps WHERE module = 'org' ORDER BY step").map((r) => Number(r.step)), [1, 2, 3, 4, 5]);
+      assert.deepEqual(all<{ step: number }>(db2, "SELECT step FROM schema_steps WHERE module = 'org' ORDER BY step").map((r) => Number(r.step)), [1, 2, 3, 4, 5, 6]);
       const next = createWork(app2, { projectId: P, title: "새 이슈", repoRoot: ROOT_A, dependsOn: [old.id], promiseNote: "약속" }, "x");
       assert.deepEqual([next.repoRoot, next.dependsOn, next.promiseNote], [ROOT_A, [old.id], "약속"]);
     } finally {

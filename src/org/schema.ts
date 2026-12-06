@@ -77,5 +77,8 @@ export function ensureOrg(app: App): void {
      CREATE INDEX work_deps_on ON work_deps(depends_on);`,
     // 5단계(#476): 저장소별 담당 에이전트(선택). NULL 이면 없음 - 옛 저장소는 지금과 똑같이 리드 규칙으로 배정된다.
     `ALTER TABLE project_repos ADD COLUMN agent_id TEXT;`,
+    // 6단계(#529): 모니터링 재읽기가 횟수 · 마지막 시각만 바꾼 쓰기의 수. 서버(collect)만 판(version)과 같은 UPDATE 로 올린다 -
+    // 착수 카드는 "판 차이 = 이 칸 차이"일 때만 판 오름을 낡음으로 보지 않는다. 옛 이슈는 0 에서 시작한다.
+    `ALTER TABLE work_items ADD COLUMN recount_rev INTEGER NOT NULL DEFAULT 0;`,
   ]);
 }
